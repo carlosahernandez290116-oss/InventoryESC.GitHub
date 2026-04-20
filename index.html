@@ -1,0 +1,346 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistema de Conteo de Inventario</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); font-family: Arial, sans-serif; min-height: 100vh; padding: 20px; }
+        .contenedor { max-width: 1200px; margin: 0 auto; background: white; border-radius: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); overflow: hidden; min-height: 600px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 40px; text-align: center; }
+        .header h1 { font-size: 40px; margin-bottom: 10px; }
+        #pantalla-inicio { padding: 60px 30px; text-align: center; display: block; }
+        #pantalla-inicio.oculta { display: none; }
+        .titulo-menu { color: #667eea; margin-bottom: 40px; font-size: 28px; }
+        .botones-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; max-width: 800px; margin: 0 auto; }
+        .btn-menu { padding: 50px 30px; border: none; border-radius: 15px; font-size: 20px; cursor: pointer; transition: all 0.4s; font-weight: bold; color: white; box-shadow: 0 5px 20px rgba(0,0,0,0.15); }
+        .btn-menu-agregar { background: linear-gradient(135deg, #28a745 0%, #20c997 100%); }
+        .btn-menu-agregar:hover { transform: translateY(-5px); }
+        .btn-menu-datos { background: linear-gradient(135deg, #17a2b8 0%, #138496 100%); }
+        .btn-menu-datos:hover { transform: translateY(-5px); }
+        #ventana-formulario { padding: 30px; display: none; }
+        #ventana-formulario.activa { display: block; }
+        #ventana-datos { padding: 30px; display: none; }
+        #ventana-datos.activa { display: block; }
+        .btn-volver { padding: 12px 20px; background: #667eea; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; margin-bottom: 20px; }
+        .formulario-seccion { padding: 20px; background: #f8f9fa; border-radius: 10px; }
+        .formulario-seccion h2 { color: #667eea; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 8px; color: #333; font-weight: bold; }
+        .form-group input { width: 100%; padding: 10px; border: 2px solid #ddd; border-radius: 8px; }
+        .btn { padding: 12px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; margin-bottom: 5px; }
+        .btn-primario { background: #667eea; color: white; width: 100%; }
+        .btn-primario:hover { background: #5568d3; }
+        .btn-verde { background: #28a745; color: white; }
+        .btn-verde:hover { background: #218838; }
+        .btn-rojo { background: #dc3545; color: white; width: 100%; }
+        .btn-rojo:hover { background: #c82333; }
+        .mensaje { padding: 15px; border-radius: 8px; margin-bottom: 15px; display: none; }
+        .mensaje.exito { background: #d4edda; color: #155724; display: block; }
+        .mensaje.error { background: #f8d7da; color: #721c24; display: block; }
+        table { width: 100%; border-collapse: collapse; }
+        table thead { background: #667eea; color: white; }
+        table th, table td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        @media (max-width: 768px) { .botones-menu { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="contenedor">
+        <div class="header">
+            <h1>📦 Sistema de Inventario</h1>
+        </div>
+        
+        <div id="pantalla-inicio">
+            <h2 class="titulo-menu">¿Qué deseas hacer?</h2>
+            <div class="botones-menu">
+                <button class="btn-menu btn-menu-agregar" onclick="abrirFormulario()">
+                    <div style="font-size: 24px;">➕ Agregar Items</div>
+                    <div style="font-size: 14px; margin-top: 10px;">Registra nuevos productos</div>
+                </button>
+                <button class="btn-menu btn-menu-datos" onclick="abrirBaseDatos()">
+                    <div style="font-size: 24px;">📊 Ver Base de Datos</div>
+                    <div style="font-size: 14px; margin-top: 10px;">Consulta todos los registros</div>
+                </button>
+            </div>
+        </div>
+        
+        <div id="ventana-formulario">
+            <button class="btn-volver" onclick="volverAlMenu()">← Volver al Menú</button>
+            <div class="formulario-seccion">
+                <h2>Agregar Items por Ubicación</h2>
+                <div id="mensaje" class="mensaje"></div>
+                
+                <div id="seccionUbicacion" style="background: #e7f3ff; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #667eea;">
+                    <div class="form-group">
+                        <label>Selecciona la Ubicación *</label>
+                        <input type="text" id="ubicacion" placeholder="Ej: Pasillo A, Estante 3">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <button class="btn btn-verde" onclick="confirmarUbicacion()">✓ Confirmar Ubicación</button>
+                        <button class="btn btn-rojo" onclick="cancelarUbicacion()" style="display: none;" id="btnCancelar">✕ Cancelar</button>
+                    </div>
+                </div>
+                
+                <div id="formularioSKU" style="display: none;">
+                    <div style="background: #fff3cd; padding: 15px; border-radius: 8px; margin-bottom: 20px; color: #856404; font-weight: bold;">
+                        Ubicación: <span id="ubicacionConfirmada"></span>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>SKU *</label>
+                        <input type="text" id="sku" placeholder="Ej: SKU-123456">
+                    </div>
+                    <div class="form-group">
+                        <label>Cantidad *</label>
+                        <input type="number" id="cantidad" placeholder="Ej: 10" min="0">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <button class="btn btn-primario" onclick="agregarSKU()">➕ Agregar SKU</button>
+                        <button class="btn btn-rojo" onclick="cambiarUbicacion()">Cambiar Ubicación</button>
+                    </div>
+                </div>
+                
+                <div id="listaSKU" style="display: none; background: #f0f0f0; padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid #ffc107;">
+                    <strong style="color: #856404;">SKU Agregados Temporalmente (<span id="contadorSKU">0</span>):</strong>
+                    <ul id="skuListado" style="margin-top: 10px; margin-left: 20px; max-height: 250px; overflow-y: auto;"></ul>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px;">
+                        <button class="btn btn-primario" onclick="cargarSkusABaseDatos()">💾 Cargar a Base de Datos</button>
+                        <button class="btn btn-rojo" onclick="cancelarTodo()">Cancelar Todo</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="ventana-datos">
+            <button class="btn-volver" onclick="volverAlMenu()">← Volver al Menú</button>
+            <div class="formulario-seccion">
+                <h2>Base de Datos</h2>
+                <div style="margin-bottom: 20px;">
+                    <strong>Total Items:</strong> <span id="totalItems">0</span> | 
+                    <strong>Ubicaciones:</strong> <span id="totalUbicaciones">0</span> | 
+                    <strong>Cantidad Total:</strong> <span id="cantidadTotal">0</span>
+                </div>
+                <table id="tablaInventario">
+                    <thead>
+                        <tr>
+                            <th>Ubicación</th>
+                            <th>SKU</th>
+                            <th>Cantidad</th>
+                            <th>Fecha</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyInventario">
+                        <tr><td colspan="5" style="text-align: center; color: #999;">No hay datos</td></tr>
+                    </tbody>
+                </table>
+                <button class="btn btn-primario" onclick="descargarExcel()" style="margin-top: 20px;">📊 Descargar Excel</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let ubicacionActual = null;
+        let skusTemporales = [];
+        
+        document.addEventListener("DOMContentLoaded", function() { cargarDatos(); });
+        
+        function abrirFormulario() {
+            document.getElementById("pantalla-inicio").classList.add("oculta");
+            document.getElementById("ventana-formulario").classList.add("activa");
+            document.getElementById("ventana-datos").classList.remove("activa");
+        }
+        
+        function abrirBaseDatos() {
+            document.getElementById("pantalla-inicio").classList.add("oculta");
+            document.getElementById("ventana-datos").classList.add("activa");
+            document.getElementById("ventana-formulario").classList.remove("activa");
+            cargarDatos();
+        }
+        
+        function volverAlMenu() {
+            document.getElementById("pantalla-inicio").classList.remove("oculta");
+            document.getElementById("ventana-formulario").classList.remove("activa");
+            document.getElementById("ventana-datos").classList.remove("activa");
+            cancelarTodo();
+        }
+        
+        function confirmarUbicacion() {
+            const ubicacion = document.getElementById("ubicacion").value.trim();
+            if (!ubicacion) {
+                mostrarMensaje("Ingresa una ubicación", "error");
+                return;
+            }
+            
+            ubicacionActual = ubicacion;
+            skusTemporales = [];
+            
+            document.getElementById("seccionUbicacion").style.display = "none";
+            document.getElementById("formularioSKU").style.display = "block";
+            document.getElementById("listaSKU").style.display = "none";
+            document.getElementById("ubicacionConfirmada").textContent = ubicacion;
+            document.getElementById("sku").focus();
+            mostrarMensaje("Ubicación confirmada: " + ubicacion, "exito");
+        }
+        
+        function cambiarUbicacion() {
+            if (skusTemporales.length > 0) {
+                if (!confirm("Tienes SKU pendientes. ¿Deseas cambiar de ubicación? Se descartarán.")) {
+                    return;
+                }
+            }
+            ubicacionActual = null;
+            skusTemporales = [];
+            document.getElementById("seccionUbicacion").style.display = "block";
+            document.getElementById("formularioSKU").style.display = "none";
+            document.getElementById("listaSKU").style.display = "none";
+            document.getElementById("ubicacion").value = "";
+            document.getElementById("sku").value = "";
+            document.getElementById("cantidad").value = "";
+        }
+        
+        function agregarSKU() {
+            const sku = document.getElementById("sku").value.trim();
+            const cantidad = parseInt(document.getElementById("cantidad").value);
+            
+            if (!sku || !cantidad || cantidad <= 0) {
+                mostrarMensaje("Completa SKU y Cantidad correctamente", "error");
+                return;
+            }
+            
+            skusTemporales.push({ sku, cantidad });
+            
+            document.getElementById("sku").value = "";
+            document.getElementById("cantidad").value = "";
+            document.getElementById("sku").focus();
+            
+            actualizarListaSKU();
+            mostrarMensaje("SKU agregado temporalmente", "exito");
+        }
+        
+        function actualizarListaSKU() {
+            document.getElementById("contadorSKU").textContent = skusTemporales.length;
+            const listado = document.getElementById("skuListado");
+            listado.innerHTML = "";
+            
+            skusTemporales.forEach((item, index) => {
+                const li = document.createElement("li");
+                li.textContent = item.sku + " - Cantidad: " + item.cantidad;
+                li.style.marginBottom = "8px";
+                li.style.paddingBottom = "5px";
+                li.style.borderBottom = "1px solid #ddd";
+                listado.appendChild(li);
+            });
+            
+            if (skusTemporales.length > 0) {
+                document.getElementById("listaSKU").style.display = "block";
+            }
+        }
+        
+        function cargarSkusABaseDatos() {
+            if (skusTemporales.length === 0) {
+                mostrarMensaje("No hay SKU para cargar", "error");
+                return;
+            }
+            
+            let datos = JSON.parse(localStorage.getItem("inventario")) || [];
+            const ahora = new Date().toLocaleString("es-ES");
+            
+            skusTemporales.forEach(item => {
+                datos.push({
+                    id: Date.now() + Math.random(),
+                    ubicacion: ubicacionActual,
+                    sku: item.sku,
+                    cantidad: item.cantidad,
+                    fecha: ahora
+                });
+            });
+            
+            localStorage.setItem("inventario", JSON.stringify(datos));
+            mostrarMensaje(skusTemporales.length + " SKU cargados correctamente", "exito");
+            cancelarTodo();
+            cargarDatos();
+        }
+        
+        function cancelarTodo() {
+            ubicacionActual = null;
+            skusTemporales = [];
+            document.getElementById("seccionUbicacion").style.display = "block";
+            document.getElementById("formularioSKU").style.display = "none";
+            document.getElementById("listaSKU").style.display = "none";
+            document.getElementById("ubicacion").value = "";
+            document.getElementById("sku").value = "";
+            document.getElementById("cantidad").value = "";
+        }
+        
+        function cargarDatos() {
+            const datos = JSON.parse(localStorage.getItem("inventario")) || [];
+            const tbody = document.getElementById("tbodyInventario");
+            tbody.innerHTML = "";
+            
+            if (datos.length === 0) {
+                tbody.innerHTML = "<tr><td colspan=\"5\" style=\"text-align: center; color: #999;\">No hay datos registrados</td></tr>";
+                document.getElementById("totalItems").textContent = "0";
+                document.getElementById("totalUbicaciones").textContent = "0";
+                document.getElementById("cantidadTotal").textContent = "0";
+                return;
+            }
+            
+            datos.forEach(item => {
+                const fila = document.createElement("tr");
+                fila.innerHTML = `
+                    <td>${item.ubicacion}</td>
+                    <td>${item.sku}</td>
+                    <td>${item.cantidad}</td>
+                    <td>${item.fecha}</td>
+                    <td><button class="btn btn-rojo" onclick="eliminarItem(${item.id})">Eliminar</button></td>
+                `;
+                tbody.appendChild(fila);
+            });
+            
+            document.getElementById("totalItems").textContent = datos.length;
+            const ubicaciones = new Set(datos.map(d => d.ubicacion)).size;
+            document.getElementById("totalUbicaciones").textContent = ubicaciones;
+            const total = datos.reduce((sum, d) => sum + d.cantidad, 0);
+            document.getElementById("cantidadTotal").textContent = total;
+        }
+        
+        function eliminarItem(id) {
+            if (confirm("¿Eliminar este item?")) {
+                let datos = JSON.parse(localStorage.getItem("inventario")) || [];
+                datos = datos.filter(d => d.id !== id);
+                localStorage.setItem("inventario", JSON.stringify(datos));
+                cargarDatos();
+                mostrarMensaje("Item eliminado", "exito");
+            }
+        }
+        
+        function descargarExcel() {
+            const datos = JSON.parse(localStorage.getItem("inventario")) || [];
+            if (datos.length === 0) {
+                mostrarMensaje("No hay datos para descargar", "error");
+                return;
+            }
+            
+            const ws = XLSX.utils.json_to_sheet(datos.map(d => ({
+                Ubicacion: d.ubicacion,
+                SKU: d.sku,
+                Cantidad: d.cantidad,
+                Fecha: d.fecha
+            })));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Inventario");
+            XLSX.writeFile(wb, "inventario_" + new Date().getTime() + ".xlsx");
+            mostrarMensaje("Excel descargado", "exito");
+        }
+        
+        function mostrarMensaje(texto, tipo) {
+            const div = document.getElementById("mensaje");
+            div.textContent = texto;
+            div.className = "mensaje " + tipo;
+            setTimeout(() => { div.className = "mensaje"; }, 3000);
+        }
+    </script>
+</body>
+</html>
